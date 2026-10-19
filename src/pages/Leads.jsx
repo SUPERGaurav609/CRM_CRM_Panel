@@ -194,6 +194,7 @@ export default function Leads() {
 
   // Pagination states
   const [currentPage, setCurrentPage] = useState(1);
+  const [serverTotal, setServerTotal] = useState(0);
   const itemsPerPage = 8;
 
   useEffect(() => {
@@ -219,7 +220,7 @@ export default function Leads() {
       setLoading(true);
       setError(null);
       
-      const params = {};
+      const params = { limit: 5000 };
       if (isReset !== true) {
         if (searchQuery) params.search = searchQuery;
         if (selectedTags.length > 0) params.tag = selectedTags.join(',');
@@ -228,6 +229,11 @@ export default function Leads() {
       }
       
       const res = await leadAPI.getAllLeads(params);
+      const totalFromBackend = res?.total ?? res?.data?.total;
+      if (typeof totalFromBackend === 'number') {
+        setServerTotal(totalFromBackend);
+      }
+
       // Handle both array of leads and a single lead object
       let fetchedLeads = [];
       if (Array.isArray(res?.data?.leads)) fetchedLeads = res.data.leads;
@@ -289,11 +295,11 @@ export default function Leads() {
   };
 
   // Stats calculation
-  const totalLeads = leads.length;
+  const totalLeads = serverTotal > 0 ? serverTotal : leads.length;
   const interestedLeads = leads.filter(l => l.status?.toLowerCase() === 'interested').length;
   const highPriority = leads.filter(l => l.priority?.toLowerCase() === 'high').length;
 
-  const totalPages = Math.ceil(totalLeads / itemsPerPage) || 1;
+  const totalPages = Math.ceil(leads.length / itemsPerPage) || 1;
   const paginatedLeads = leads.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   const priorityColors = {
@@ -676,15 +682,53 @@ export default function Leads() {
                   <ChevronLeft size={18} />
                 </button>
                 <div className="hidden sm:flex items-center gap-1">
-                  {Array.from({ length: totalPages }).map((_, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => setCurrentPage(idx + 1)}
-                      className={`w-9 h-9 rounded-xl text-sm font-bold transition-all shadow-sm ${currentPage === idx + 1 ? 'bg-blue-600 text-white border-transparent' : 'border border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}
-                    >
-                      {idx + 1}
-                    </button>
-                  ))}
+                  {(() => {
+                    const pages = [];
+                    const maxButtons = 5;
+                    let start = Math.max(1, currentPage - 2);
+                    let end = Math.min(totalPages, start + maxButtons - 1);
+                    if (end - start < maxButtons - 1) {
+                      start = Math.max(1, end - maxButtons + 1);
+                    }
+                    for (let i = start; i <= end; i++) {
+                      pages.push(i);
+                    }
+                    return (
+                      <>
+                        {start > 1 && (
+                          <>
+                            <button
+                              onClick={() => setCurrentPage(1)}
+                              className="w-9 h-9 rounded-xl text-sm font-bold border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 transition-all shadow-sm"
+                            >
+                              1
+                            </button>
+                            {start > 2 && <span className="px-1 text-gray-400 font-bold">...</span>}
+                          </>
+                        )}
+                        {pages.map((p) => (
+                          <button
+                            key={p}
+                            onClick={() => setCurrentPage(p)}
+                            className={`w-9 h-9 rounded-xl text-sm font-bold transition-all shadow-sm ${currentPage === p ? 'bg-blue-600 text-white border-transparent' : 'border border-gray-200 bg-white text-gray-600 hover:bg-gray-50'}`}
+                          >
+                            {p}
+                          </button>
+                        ))}
+                        {end < totalPages && (
+                          <>
+                            {end < totalPages - 1 && <span className="px-1 text-gray-400 font-bold">...</span>}
+                            <button
+                              onClick={() => setCurrentPage(totalPages)}
+                              className="w-9 h-9 rounded-xl text-sm font-bold border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 transition-all shadow-sm"
+                            >
+                              {totalPages}
+                            </button>
+                          </>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
                 <button 
                   onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
